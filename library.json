@@ -1,0 +1,12 @@
+{
+  "name": "esp32-cast",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Small Google Cast V2 sender for Arduino-ESP32. Discover displays, launch a receiver and exchange custom JSON messages.",
+  "keywords": ["esp32", "chromecast", "cast", "mdns"],
+  "repository": {"type": "git", "url": "https://github.com/gl0wa/esp32-cast.git"},
+  "authors": [{"name": "gl0wa", "url": "https://github.com/gl0wa"}],
+  "frameworks": ["arduino"],
+  "platforms": ["espressif32"],
+  "dependencies": {"bblanchon/ArduinoJson": "6.21.6"}
+}
