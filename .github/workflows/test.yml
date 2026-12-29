@@ -6,8 +6,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: |
@@ -15,5 +15,5 @@ jobs:
             c++ -std=c++14 -Wall -Wextra -Werror -Isrc tests/$test.cpp -o /tmp/$test
             /tmp/$test
           done
-      - run: pip install platformio==6.1.18
+      - run: pip install platformio==6.2.0
       - run: pio run

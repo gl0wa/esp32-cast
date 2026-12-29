@@ -13,7 +13,7 @@ int main() {
   for (size_t i = 0; i < n; ++i) assert(!frame(bytes, i, "r", "n", "j"));
   std::string json(280, 'x');
   n = frame(bytes, sizeof bytes, "receiver-0", "ns", json.c_str());
-  assert(bytes[2] * 256 + bytes[3] == n - 4);
+  assert(size_t(bytes[2]) * 256 + bytes[3] == n - 4);
   for (size_t len = 0; len < n - 4; len++) assert(!Message{}.parse(bytes + 4, len));
   Message m;
   assert(m.parse(bytes + 4, n - 4) && m.src.is("sender-0") && m.dst.is("receiver-0") &&
