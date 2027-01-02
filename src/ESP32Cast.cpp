@@ -4,6 +4,8 @@
 #include <ESPmDNS.h>
 
 #include "WireCast.h"
+#include "DeviceAuth.h"
+#include <esp_system.h>
 
 namespace esp32cast {
 bool beginDiscovery(const char *hostname) { return MDNS.begin(hostname); }
@@ -47,15 +49,44 @@ void Sender::close(const char *why) {
   Serial.printf("Cast %s\n", why);
 }
 
+bool Sender::authenticate(const uint8_t *digest) {
+  auto *peer = tls.getPeerCertificate();
+  if (!peer) return false;
+  uint8_t nonce[auth::nonceSize], keyHash[32];
+  esp_fill_random(nonce, sizeof nonce);
+  size_t n = auth::challenge(input, sizeof input, nonce);
+  if (!n || tls.write(input, n) != n) return false;
+  // Reuse the data buffer and consume exactly one bounded frame before CONNECT.
+  size_t have = 0, want = 4;
+  uint32_t start = millis();
+  while (have < want) {
+    if (millis() - start > 4000) return false;
+    int count = tls.available();
+    if (count < 0 || (!count && !tls.connected())) return false;
+    if (!count) { delay(1); continue; }
+    int got = tls.read(input + have, std::min(want - have, size_t(count)));
+    if (got <= 0) return false;
+    have += got;
+    if (have == 4 && want == 4) {
+      uint32_t length = (uint32_t(input[0]) << 24) | (uint32_t(input[1]) << 16) |
+                        (uint32_t(input[2]) << 8) | input[3];
+      if (!length || length > sizeof input - 4) return false;
+      want += length;
+    }
+  }
+  return auth::verify(input + 4, have - 4, peer->raw.p, peer->raw.len, nonce, keyHash) &&
+         deviceVerifier(digest, keyHash);
+}
+
 bool Sender::open(IPAddress ip) {
   if (online) close("Reconnecting");
-  if (!unverified && pin.length() != 64) {
+  if (!unverified && !deviceVerifier && pin.length() != 64) {
     close("Pin required");
     return false;
   }
   uint32_t start = millis();
   // Cast uses ephemeral self-signed TLS certificates. Trusted LAN research only.
-  // Optional exact certificate pin is checked before any Cast traffic.
+  // Verify the exact pin or the signed device challenge before CONNECT.
   tls.setInsecure();
   tls.setHandshakeTimeout(5);
   if (!tls.connect(ip, 8009, 4000)) {
@@ -70,7 +101,7 @@ bool Sender::open(IPAddress ip) {
       return false;
     }
     for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", digest[i]);
-    if (strcasecmp(hex, pin.c_str())) {
+    if (deviceVerifier ? !authenticate(digest) : strcasecmp(hex, pin.c_str()) != 0) {
       close("Pin failed");
       return false;
     }

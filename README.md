@@ -92,8 +92,30 @@ verified leaf certificate SHA-256 digest (64 hex digits, no separators).
 Cast leaves rotate frequently. For isolated development only,
 `allowUnverifiedPeer()` explicitly opts into encryption without identity
 verification. It cannot protect against an active network attacker.
-Google device attestation is not implemented. Do not send secrets.
+For automatic leaf rotation, use the device verifier below. Do not send secrets.
 Serial logs include session metadata. See [security notes](SECURITY.md).
+
+### Verify a remembered device across TLS renewals
+
+On this revision, call `sender.setDeviceVerifier(callback)` before opening TLS.
+The callback takes two pointers to 32 bytes, SHA-256 of the current TLS leaf
+and SHA-256 of the signing key’s DER SubjectPublicKeyInfo. Compare the latter
+to an independently trusted device key. For first enrollment only, require
+an independently verified exact TLS leaf digest and persist the signing key
+digest before returning true. Never just accept the first reply. The byte
+arrays are valid only during the callback. A null callback clears trust.
+
+This opt-in path uses the Cast deviceauth channel before CONNECT. It checks
+a fresh 16-byte challenge and an RSA PKCS#1 v1.5 SHA-256 signature over the
+challenge and the TLS leaf from the same socket. It requires a matching
+nonce, a 2048–4096 bit RSA key and an answer within four seconds. The
+existing 12 KiB buffer bounds the complete frame. Missing or invalid proof
+closes the connection. There is no fallback to another policy. The most
+recent policy setter applies to the next open.
+
+This is direct key pinning. It does not validate Google's manufacturer chain,
+certificate dates or revocation lists. Re-enroll a replaced or compromised
+device through a trusted channel. Keep pins and device metadata private.
 
 The original sender was exercised on an 8 MiB ESP32-S3 without PSRAM and a
 Google TV Streamer. Other targets and Arduino core versions may differ.
@@ -104,6 +126,8 @@ and [PyChromecast](https://github.com/home-assistant-libs/pychromecast).
 
 ```sh
 pio run
+# Requires OpenSSL and libmbedtls-dev (Homebrew mbedtls@3 on macOS)
+tests/device-auth.sh
 for test in wire receivers; do
   c++ -std=c++14 -Wall -Wextra -Werror -Isrc tests/$test.cpp -o /tmp/$test && /tmp/$test
 done

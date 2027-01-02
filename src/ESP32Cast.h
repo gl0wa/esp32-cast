@@ -15,11 +15,20 @@ class Sender {
   Sender(const Sender &) = delete;
   Sender &operator=(const Sender &) = delete;
   using Handler = void (*)(const uint8_t *json, size_t length);
+  // Called only after proving possession of the signing key on this TLS connection.
+  using DeviceVerifier = bool (*)(const uint8_t *leafHash, const uint8_t *keyHash);
+  void setDeviceVerifier(DeviceVerifier verifier) {
+    deviceVerifier = verifier;
+    pin = "";
+    unverified = false;
+  }
   void allowUnverifiedPeer() {
+    deviceVerifier = nullptr;
     unverified = true;
     pin = "";
   }
   void setFingerprint(const String &sha256) {
+    deviceVerifier = nullptr;
     pin = sha256;
     unverified = false;
   }
@@ -42,6 +51,8 @@ class Sender {
 
  private:
   String pin, channel, desired = "CC1AD845";
+  DeviceVerifier deviceVerifier = nullptr;
+  bool authenticate(const uint8_t *digest);
   Handler handler = nullptr;
   bool unverified = false;
   bool online = false, ready = false;
